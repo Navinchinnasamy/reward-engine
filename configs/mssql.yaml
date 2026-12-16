@@ -1,0 +1,36 @@
+# Full mode on Microsoft SQL Server 2019+ or Azure SQL + Redis 7.
+# Only this file changes when you move from MySQL: driver and dsn.
+mode: full
+server:
+  addr: ":8080"
+  serveUI: true
+  corsOrigins: []
+database:
+  driver: sqlserver       # "mssql" is accepted too
+  # Azure SQL: sqlserver://USER:PASS@yourserver.database.windows.net:1433?database=reward_engine&encrypt=true
+  # AWS RDS:   sqlserver://USER:PASS@yourdb.xxxx.ap-south-1.rds.amazonaws.com:1433?database=reward_engine&encrypt=true
+  dsn: "sqlserver://reward:Reward_pass1@127.0.0.1:1433?database=reward_engine&encrypt=disable"
+  maxOpenConns: 50
+  maxIdleConns: 50
+  connMaxLifetime: 30m
+  autoMigrate: true
+redis:
+  enabled: true
+  addr: "127.0.0.1:6379"
+  db: 0
+  tls: false
+  poolSize: 100
+security:
+  enabled: true
+  adminKeys: ["change-me-admin-key"]
+  clientKeys: ["change-me-client-key"]
+  approvalRequired: true
+  allowSelfApproval: false
+engine:
+  timezone: Asia/Kolkata
+  maxRewardsPerTxn: 3
+log:
+  level: info
+  format: json
+demo:
+  seed: false

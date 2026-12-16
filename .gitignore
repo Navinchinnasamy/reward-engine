@@ -1,0 +1,17 @@
+.DS_Store
+
+# Release archives and build output
+*.zip
+/dist/
+/bin/
+/web/dist/
+/web/node_modules/
+*.tsbuildinfo
+
+# internal/web/dist is committed on purpose: it is embedded in the Go binary
+
+# Local data and secrets
+*.db
+*.db-shm
+*.db-wal
+.env

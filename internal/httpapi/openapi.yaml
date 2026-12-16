@@ -1,0 +1,228 @@
+openapi: 3.0.3
+info:
+  title: Reward Rule Engine API
+  version: 1.0.0
+  description: |
+    Evaluate payment transactions against reward campaigns, manage campaigns with
+    maker-checker approval, run sandbox dry runs and read the reward ledger.
+    Money is in rupees as a JSON number with at most two decimals (e.g. 249.50).
+    Times are RFC 3339. Day and month budget windows use the server time zone (default Asia/Kolkata).
+servers:
+  - url: /
+security:
+  - ApiKey: []
+components:
+  securitySchemes:
+    ApiKey: {type: apiKey, in: header, name: X-API-Key}
+  parameters:
+    User: {name: X-User, in: header, required: false, schema: {type: string}, description: Acting user name, recorded in the audit trail and used for maker-checker.}
+    Id: {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: {type: string, example: validation_failed}
+            message: {type: string}
+            fields: {type: array, items: {type: object, properties: {field: {type: string}, message: {type: string}}}}
+            requestId: {type: string}
+    Transaction:
+      type: object
+      required: [transactionId, userId, amount]
+      properties:
+        transactionId: {type: string, maxLength: 64, description: Idempotency key. Sending it again returns the stored result.}
+        userId: {type: string, maxLength: 64}
+        amount: {type: number, example: 499.00}
+        currency: {type: string, default: INR}
+        txnType: {type: string, example: UPI}
+        channel: {type: string, example: APP}
+        paymentMethod: {type: string, example: UPI}
+        merchantId: {type: string}
+        mcc: {type: string, example: "5812"}
+        timestamp: {type: string, format: date-time}
+        attributes: {type: object, additionalProperties: true, example: {userSegment: REGULAR, tier: GOLD, city: Pune, isNewUser: false}}
+    Reward:
+      type: object
+      properties:
+        id: {type: integer}
+        campaignId: {type: integer}
+        campaignCode: {type: string}
+        rewardType: {type: string}
+        value: {type: object, properties: {cashback: {type: number}, points: {type: integer}, voucherCode: {type: string}, label: {type: string}, cost: {type: number}}}
+        status: {type: string, enum: [PENDING, AVAILABLE, EXPIRED, REVERSED]}
+        partial: {type: boolean}
+        availableAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time, nullable: true}
+    EvaluationResult:
+      type: object
+      properties:
+        transactionId: {type: string}
+        userId: {type: string}
+        rewards: {type: array, items: {$ref: '#/components/schemas/Reward'}}
+        decisions:
+          type: array
+          items:
+            type: object
+            properties:
+              campaignId: {type: integer}
+              campaignCode: {type: string}
+              outcome: {type: string, enum: [REWARDED, NOT_IN_DATE_WINDOW, CONDITIONS_NOT_MET, NTH_NOT_MATCHED, NO_REWARD_VALUE, BUDGET_EXHAUSTED, SKIPPED_BY_EXCLUSIVE, MAX_REWARDS_PER_TRANSACTION, ERROR]}
+              detail: {type: string}
+        totalCashback: {type: number}
+        totalPoints: {type: integer}
+        duplicate: {type: boolean}
+    Campaign:
+      type: object
+      description: See docs/API.md for every field. Conditions are a nested AND/OR tree of rules.
+      required: [code, name, reward]
+      properties:
+        id: {type: integer, readOnly: true}
+        code: {type: string, pattern: '^[A-Za-z0-9_-]{3,50}$'}
+        name: {type: string}
+        description: {type: string}
+        status: {type: string, readOnly: true}
+        priority: {type: integer, minimum: 0, maximum: 1000}
+        exclusive: {type: boolean}
+        startAt: {type: string, format: date-time}
+        endAt: {type: string, format: date-time}
+        conditions: {type: object}
+        reward: {type: object}
+        budget: {type: object}
+        nth: {type: object}
+        schedule: {type: object}
+        expiry: {type: object}
+        tags: {type: array, items: {type: string}}
+        version: {type: integer}
+paths:
+  /api/v1/evaluate:
+    post:
+      summary: Evaluate one transaction (client or admin key)
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Transaction'}}}}
+      responses:
+        '200': {description: Decision and rewards, content: {application/json: {schema: {$ref: '#/components/schemas/EvaluationResult'}}}}
+        '409': {description: Same transaction is being processed right now, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '422': {description: Invalid transaction, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  /api/v1/transactions/{id}/reverse:
+    post:
+      summary: Reverse a refunded transaction's rewards and return their budget
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody: {content: {application/json: {schema: {type: object, properties: {reason: {type: string}}}}}}
+      responses: {'200': {description: What was reversed}, '404': {description: Unknown transaction}}
+  /api/v1/transactions/{id}/rewards:
+    get:
+      summary: Rewards issued for a transaction
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Rewards}}
+  /api/v1/rewards:
+    get:
+      summary: Search the reward ledger (admin)
+      parameters:
+        - {name: userId, in: query, schema: {type: string}}
+        - {name: transactionId, in: query, schema: {type: string}}
+        - {name: campaignId, in: query, schema: {type: integer}}
+        - {name: status, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, default: 50, maximum: 500}}
+        - {name: offset, in: query, schema: {type: integer, default: 0}}
+      responses: {'200': {description: 'items, total, limit, offset'}}
+  /api/v1/campaigns:
+    get:
+      summary: List campaigns
+      parameters:
+        - {name: status, in: query, schema: {type: string}, description: Comma list, e.g. ACTIVE,PAUSED}
+        - {name: q, in: query, schema: {type: string}, description: Search code or name}
+      responses: {'200': {description: items}}
+    post:
+      summary: Create a campaign (saved as DRAFT)
+      parameters: [{$ref: '#/components/parameters/User'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Campaign'}}}}
+      responses: {'201': {description: Created}, '409': {description: Code already used}, '422': {description: Validation errors}}
+  /api/v1/campaigns/validate:
+    post:
+      summary: Validate a campaign without saving
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Campaign'}}}}
+      responses: {'200': {description: Valid}, '422': {description: Validation errors}}
+  /api/v1/campaigns/{id}:
+    get:
+      summary: Get a campaign
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses: {'200': {description: Campaign}, '404': {description: Not found}}
+    put:
+      summary: Update a campaign (optimistic locking on version; live edits go back for approval)
+      parameters: [{$ref: '#/components/parameters/Id'}, {$ref: '#/components/parameters/User'}, {name: If-Match, in: header, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Campaign'}}}}
+      responses: {'200': {description: Updated}, '409': {description: Version conflict or campaign ended}, '422': {description: Validation errors}}
+  /api/v1/campaigns/{id}/actions/{action}:
+    post:
+      summary: Lifecycle action
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {$ref: '#/components/parameters/User'}
+        - {name: action, in: path, required: true, schema: {type: string, enum: [submit, approve, reject, pause, resume, end, archive]}}
+      requestBody: {content: {application/json: {schema: {type: object, properties: {note: {type: string}, version: {type: integer}}}}}}
+      responses: {'200': {description: New state}, '403': {description: Maker cannot approve own change}, '409': {description: Not allowed from current state}}
+  /api/v1/campaigns/{id}/clone:
+    post:
+      summary: Copy a campaign into a new draft
+      parameters: [{$ref: '#/components/parameters/Id'}, {$ref: '#/components/parameters/User'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, properties: {code: {type: string}, name: {type: string}}}}}}
+      responses: {'201': {description: New draft}}
+  /api/v1/campaigns/{id}/audit:
+    get:
+      summary: Change history with snapshots
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses: {'200': {description: items}}
+  /api/v1/meta:
+    get:
+      summary: Fields, operators, reward types and modes for the editor, plus server info
+      responses: {'200': {description: Metadata}}
+  /api/v1/dashboard:
+    get:
+      summary: Home screen figures
+      responses: {'200': {description: Dashboard}}
+  /api/v1/dry-run:
+    post:
+      summary: Sandbox run with JSON transactions or a bundled dataset (nothing is saved, live budgets untouched)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                campaignIds: {type: array, items: {type: integer}}
+                includeActive: {type: boolean}
+                draft: {$ref: '#/components/schemas/Campaign'}
+                dataset: {type: string, example: mixed-500}
+                transactions: {type: array, items: {$ref: '#/components/schemas/Transaction'}}
+      responses: {'200': {description: Report with summary, per-campaign stats and rows}}
+  /api/v1/dry-run/csv:
+    post:
+      summary: Sandbox run with an uploaded CSV
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary, description: 'Columns: userId, amount (required); transactionId, txnType, channel, paymentMethod, merchantId, mcc, timestamp (optional); any other column becomes an attribute.'}
+                campaignIds: {type: string, example: '1,2'}
+                includeActive: {type: boolean}
+                draft: {type: string, description: Campaign JSON}
+      responses: {'200': {description: Report}, '422': {description: Unreadable CSV}}
+  /api/v1/dry-run/datasets:
+    get: {summary: Bundled sample datasets, responses: {'200': {description: items}}}
+  /api/v1/dry-run/datasets/{name}:
+    get:
+      summary: Download a bundled dataset as CSV
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: CSV file}}
+  /healthz:
+    get: {summary: Liveness, security: [], responses: {'200': {description: ok}}}
+  /readyz:
+    get: {summary: Readiness (database and Redis), security: [], responses: {'200': {description: ready}, '503': {description: A dependency is down}}}
+  /metrics:
+    get: {summary: Prometheus metrics, security: [], responses: {'200': {description: metrics}}}

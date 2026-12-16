@@ -1,0 +1,105 @@
+# The API is stateless: budgets, counters and locks live in Redis, data in
+# MySQL/MSSQL, so any pod can serve any request and pods can scale freely.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reward-engine-api
+  namespace: rewards
+  labels: {app.kubernetes.io/name: reward-engine-api}
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app.kubernetes.io/name: reward-engine-api}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: reward-engine-api}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: reward-engine-api}
+      containers:
+        - name: api
+          image: REGISTRY/reward-engine:1.0.0
+          args: ["serve"]
+          ports:
+            - {name: http, containerPort: 8080}
+          envFrom:
+            - configMapRef: {name: reward-engine-config}
+            - secretRef: {name: reward-engine-secrets}
+          readinessProbe:      # database and Redis reachable
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:       # process alive
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          lifecycle:
+            preStop:           # let the load balancer drop the pod before it stops
+              sleep: {seconds: 5}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 250m, memory: 128Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reward-engine-api
+  namespace: rewards
+  labels: {app.kubernetes.io/name: reward-engine-api}
+spec:
+  selector: {app.kubernetes.io/name: reward-engine-api}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: reward-engine-api
+  namespace: rewards
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: reward-engine-api}
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 60}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: reward-engine-api
+  namespace: rewards
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: reward-engine-api}

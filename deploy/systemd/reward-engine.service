@@ -1,0 +1,23 @@
+# systemd unit for an Ubuntu VM. scripts/setup-ubuntu.sh installs it.
+[Unit]
+Description=Reward Engine
+After=network-online.target mysql.service redis-server.service
+Wants=network-online.target
+
+[Service]
+User=rewardengine
+Group=rewardengine
+WorkingDirectory=/opt/reward-engine
+ExecStart=/opt/reward-engine/rewardengine -config /etc/reward-engine/config.yaml serve
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65536
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/reward-engine
+
+[Install]
+WantedBy=multi-user.target

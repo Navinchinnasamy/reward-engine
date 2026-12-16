@@ -1,0 +1,17 @@
+# Lite mode: one SQLite file, no Redis. For laptops and quick demos.
+# Budgets and counters live in memory: they reset when the app restarts,
+# and only one instance may run. Use full mode for anything shared.
+mode: lite
+server:
+  addr: ":8080"
+  serveUI: true
+database:
+  driver: sqlite
+  dsn: reward-engine.db
+security:
+  enabled: false          # turn on and set keys before sharing the URL
+  approvalRequired: true  # maker-checker: creator cannot approve their own campaign
+engine:
+  timezone: Asia/Kolkata
+demo:
+  seed: true

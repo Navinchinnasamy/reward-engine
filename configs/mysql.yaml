@@ -1,0 +1,37 @@
+# Full mode on MySQL 8 + Redis 7. Secrets can come from env vars instead:
+# RE_DB_DSN, RE_REDIS_PASSWORD, RE_ADMIN_KEYS, RE_CLIENT_KEYS.
+mode: full
+server:
+  addr: ":8080"
+  serveUI: true           # false when Nginx serves the dashboard
+  corsOrigins: []
+database:
+  driver: mysql
+  # parseTime=true and loc=UTC are required
+  dsn: "reward:reward_pass@tcp(127.0.0.1:3306)/reward_engine?parseTime=true&loc=UTC&charset=utf8mb4"
+  maxOpenConns: 50
+  maxIdleConns: 50
+  connMaxLifetime: 30m
+  autoMigrate: true       # or run `rewardengine migrate` as a separate step
+redis:
+  enabled: true
+  addr: "127.0.0.1:6379"
+  db: 0
+  tls: false
+  poolSize: 100
+security:
+  enabled: true
+  adminKeys: ["change-me-admin-key"]
+  clientKeys: ["change-me-client-key"]
+  approvalRequired: true
+  allowSelfApproval: false
+engine:
+  timezone: Asia/Kolkata
+  maxRewardsPerTxn: 3
+  cacheRefresh: 2s
+  lifecycleInterval: 30s
+log:
+  level: info
+  format: json
+demo:
+  seed: false

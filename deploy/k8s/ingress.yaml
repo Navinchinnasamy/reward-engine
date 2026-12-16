@@ -1,0 +1,26 @@
+# Uses the NGINX Ingress Controller (ingress-nginx), which runs on both AKS and EKS.
+# AKS alternative: the app routing add-on (ingressClassName: webapprouting.kubernetes.azure.com).
+# EKS alternative: AWS Load Balancer Controller (ingressClassName: alb) with ALB annotations.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: reward-engine
+  namespace: rewards
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # cert-manager.io/cluster-issuer: letsencrypt   # if you use cert-manager
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [rewards.example.com]
+      secretName: reward-engine-tls
+  rules:
+    - host: rewards.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: reward-engine-web, port: {number: 80}}

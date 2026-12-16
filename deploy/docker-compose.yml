@@ -1,0 +1,71 @@
+# Full stack on one machine with Docker: MySQL, Redis, the API and Nginx.
+#   docker compose -f deploy/docker-compose.yml up --build
+# Dashboard: http://localhost:8088   API direct: http://localhost:8080
+# To try MSSQL instead, start the "mssql" profile and switch the api env:
+#   docker compose -f deploy/docker-compose.yml --profile mssql up --build
+#   RE_DB_DRIVER=sqlserver, RE_DB_DSN=sqlserver://sa:Reward_pass1@mssql:1433?database=master&encrypt=disable
+name: reward-engine
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: reward_engine
+      MYSQL_USER: reward
+      MYSQL_PASSWORD: reward_pass
+      MYSQL_ROOT_PASSWORD: root_pass
+    ports: ["3306:3306"]
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ureward", "-preward_pass"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["6379:6379"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  mssql:
+    profiles: ["mssql"]
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"          # you accept Microsoft's licence terms by setting this
+      MSSQL_SA_PASSWORD: Reward_pass1
+    ports: ["1433:1433"]
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+    environment:
+      RE_MODE: full
+      RE_SERVE_UI: "true"
+      RE_DB_DRIVER: mysql
+      RE_DB_DSN: "reward:reward_pass@tcp(mysql:3306)/reward_engine?parseTime=true&loc=UTC"
+      RE_REDIS_ENABLED: "true"
+      RE_REDIS_ADDR: "redis:6379"
+      RE_SEED_DEMO: "true"
+      RE_SECURITY_ENABLED: "false"
+    ports: ["8080:8080"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile.web
+    environment:
+      API_UPSTREAM: "api:8080"
+    ports: ["8088:8080"]
+    depends_on: [api]
+
+volumes:
+  mysql-data:
+  redis-data:

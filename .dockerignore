@@ -1,0 +1,6 @@
+# keep the Docker build context small
+web/node_modules
+web/dist
+dist
+*.db
+.git

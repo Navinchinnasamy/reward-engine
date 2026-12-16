@@ -1,0 +1,57 @@
+# Nginx serving the dashboard and proxying /api to the API Service.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reward-engine-web
+  namespace: rewards
+  labels: {app.kubernetes.io/name: reward-engine-web}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app.kubernetes.io/name: reward-engine-web}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: reward-engine-web}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nginx
+          image: REGISTRY/reward-engine-web:1.0.0
+          env:
+            - {name: API_UPSTREAM, value: "reward-engine-api.rewards.svc.cluster.local:8080"}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reward-engine-web
+  namespace: rewards
+spec:
+  selector: {app.kubernetes.io/name: reward-engine-web}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: reward-engine-web
+  namespace: rewards
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: reward-engine-web}

@@ -1,0 +1,34 @@
+# Run once per release before rolling out the Deployment:
+#   kubectl -n rewards delete job reward-engine-migrate --ignore-not-found
+#   kubectl apply -f migrate-job.yaml && kubectl -n rewards wait --for=condition=complete job/reward-engine-migrate --timeout=120s
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: reward-engine-migrate
+  namespace: rewards
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: reward-engine-migrate
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: migrate
+          image: REGISTRY/reward-engine:1.0.0
+          args: ["migrate"]
+          envFrom:
+            - configMapRef: {name: reward-engine-config}
+            - secretRef: {name: reward-engine-secrets}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {memory: 256Mi}

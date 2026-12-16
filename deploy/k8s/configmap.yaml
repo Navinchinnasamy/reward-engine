@@ -1,0 +1,25 @@
+# Non-secret settings. Every key maps to an RE_* setting (see docs/OPERATIONS.md).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: reward-engine-config
+  namespace: rewards
+data:
+  RE_MODE: "full"
+  RE_SERVER_ADDR: ":8080"
+  RE_SERVE_UI: "false"            # the web Deployment (Nginx) serves the dashboard
+  RE_DB_DRIVER: "mysql"           # or "sqlserver" for MSSQL / Azure SQL / RDS SQL Server
+  RE_DB_MAX_OPEN: "40"            # per pod; keep pods x this under the database's limit
+  RE_DB_MAX_IDLE: "40"
+  RE_DB_AUTO_MIGRATE: "false"     # migrations run once in the migrate Job
+  RE_REDIS_ENABLED: "true"
+  RE_REDIS_ADDR: "redis-master.rewards.svc:6379"   # ElastiCache / Azure Cache endpoint
+  RE_REDIS_TLS: "false"           # true for ElastiCache in-transit encryption and Azure Cache (port 6380)
+  RE_REDIS_POOL: "100"
+  RE_SECURITY_ENABLED: "true"
+  RE_APPROVAL_REQUIRED: "true"
+  RE_ALLOW_SELF_APPROVAL: "false"
+  RE_TIMEZONE: "Asia/Kolkata"
+  RE_LOG_LEVEL: "info"
+  RE_LOG_FORMAT: "json"
+  RE_SEED_DEMO: "false"

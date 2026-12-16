@@ -1,0 +1,82 @@
+CREATE TABLE campaigns (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(50) NOT NULL,
+  name VARCHAR(150) NOT NULL,
+  description VARCHAR(1000) NULL,
+  status VARCHAR(20) NOT NULL,
+  priority INT NOT NULL DEFAULT 0,
+  is_exclusive BOOLEAN NOT NULL DEFAULT FALSE,
+  reward_type VARCHAR(30) NOT NULL,
+  start_at DATETIME(3) NULL,
+  end_at DATETIME(3) NULL,
+  config_json LONGTEXT NOT NULL,
+  version INT NOT NULL DEFAULT 1,
+  created_by VARCHAR(100) NULL,
+  updated_by VARCHAR(100) NULL,
+  approved_by VARCHAR(100) NULL,
+  created_at DATETIME(3) NOT NULL,
+  updated_at DATETIME(3) NOT NULL,
+  UNIQUE KEY ux_campaigns_code (code),
+  KEY ix_campaigns_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE campaign_audits (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  campaign_id BIGINT NOT NULL,
+  audit_action VARCHAR(30) NOT NULL,
+  actor VARCHAR(100) NULL,
+  note VARCHAR(500) NULL,
+  snapshot_json LONGTEXT NULL,
+  created_at DATETIME(3) NOT NULL,
+  KEY ix_audits_campaign (campaign_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE evaluations (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  transaction_id VARCHAR(64) NOT NULL,
+  user_id VARCHAR(64) NOT NULL,
+  amount_minor BIGINT NOT NULL,
+  txn_type VARCHAR(30) NULL,
+  outcome VARCHAR(20) NOT NULL,
+  total_cashback_minor BIGINT NOT NULL DEFAULT 0,
+  total_points BIGINT NOT NULL DEFAULT 0,
+  reward_count INT NOT NULL DEFAULT 0,
+  decisions_json LONGTEXT NULL,
+  latency_us INT NOT NULL DEFAULT 0,
+  eval_day CHAR(8) NOT NULL,
+  created_at DATETIME(3) NOT NULL,
+  UNIQUE KEY ux_evaluations_txn (transaction_id),
+  KEY ix_evaluations_user (user_id, created_at),
+  KEY ix_evaluations_day (eval_day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE rewards (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  evaluation_id BIGINT NOT NULL,
+  transaction_id VARCHAR(64) NOT NULL,
+  user_id VARCHAR(64) NOT NULL,
+  campaign_id BIGINT NOT NULL,
+  campaign_code VARCHAR(50) NOT NULL,
+  campaign_name VARCHAR(150) NOT NULL,
+  reward_type VARCHAR(30) NOT NULL,
+  cashback_minor BIGINT NOT NULL DEFAULT 0,
+  points BIGINT NOT NULL DEFAULT 0,
+  voucher_code VARCHAR(40) NULL,
+  label VARCHAR(120) NULL,
+  cost_minor BIGINT NOT NULL DEFAULT 0,
+  status VARCHAR(20) NOT NULL,
+  is_partial BOOLEAN NOT NULL DEFAULT FALSE,
+  available_at DATETIME(3) NOT NULL,
+  expires_at DATETIME(3) NULL,
+  reward_day CHAR(8) NOT NULL,
+  budget_lines_json LONGTEXT NULL,
+  created_at DATETIME(3) NOT NULL,
+  reversed_at DATETIME(3) NULL,
+  reverse_reason VARCHAR(200) NULL,
+  KEY ix_rewards_txn (transaction_id),
+  KEY ix_rewards_user (user_id, created_at),
+  KEY ix_rewards_campaign (campaign_id, status),
+  KEY ix_rewards_release (status, available_at),
+  KEY ix_rewards_expiry (status, expires_at),
+  KEY ix_rewards_day (reward_day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
